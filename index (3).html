@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PSU Class Performance Analyzer</title>
+  <link rel="stylesheet" href="style.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+    import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, updateProfile } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+    import { getFirestore, collection, doc, setDoc, getDocs, deleteDoc, enableIndexedDbPersistence } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyD0PMuhI93eTU0ukQWLn1WNfYBj2J1P0k0",
+      authDomain: "class-analyzer.firebaseapp.com",
+      projectId: "class-analyzer",
+      storageBucket: "class-analyzer.firebasestorage.app",
+      messagingSenderId: "914293109009",
+      appId: "1:914293109009:web:a42ed6ff26d1c9b0631cb0",
+      measurementId: "G-K76Y2PLNVQ"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    // Enable offline persistence
+    enableIndexedDbPersistence(db).catch((err) => {
+      console.log("Persistence error:", err.code);
+    });
+
+    window.firebaseAuth = auth;
+    window.firebaseDb = db;
+    window.firebaseModules = {
+      createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
+      onAuthStateChanged, updateProfile, collection, doc, setDoc, getDocs, deleteDoc
+    };
+  </script>
+</head>
+<body>
+  <!-- AUTH -->
+  <div id="auth-screen" class="auth-screen">
+    <div class="auth-card">
+      <div class="psu-logo-auth">
+        <div class="lion-icon">🦁</div>
+        <div>
+          <h1>Pangasinan State University</h1>
+          <p>Class Performance Analyzer</p>
+        </div>
+      </div>
+      <div class="auth-tabs">
+        <button class="auth-tab active" data-tab="login">Login</button>
+        <button class="auth-tab" data-tab="register">Register</button>
+      </div>
+      <form id="login-form" class="auth-form active">
+        <div class="field"><label>Email</label><input type="email" id="login-email" required></div>
+        <div class="field"><label>Password</label><input type="password" id="login-password" required></div>
+        <button type="submit" class="btn-primary full">Login</button>
+        <p class="auth-msg" id="login-msg"></p>
+      </form>
+      <form id="register-form" class="auth-form">
+        <div class="field"><label>Full Name</label><input type="text" id="reg-name" required></div>
+        <div class="field"><label>Email</label><input type="email" id="reg-email" required></div>
+        <div class="field"><label>Password</label><input type="password" id="reg-password" required minlength="6"></div>
+        <div class="field"><label>Confirm Password</label><input type="password" id="reg-confirm" required></div>
+        <button type="submit" class="btn-primary full">Create Account</button>
+        <p class="auth-msg" id="register-msg"></p>
+      </form>
+    </div>
+  </div>
+
+  <!-- APP -->
+  <div id="app" class="app hidden">
+    <header class="mobile-header">
+      <button id="menu-toggle" class="menu-toggle"><span></span><span></span><span></span></button>
+      <div class="mobile-brand" id="mobile-logo">AetherGrade</div>
+      <button id="logout-btn-mobile" class="logout-btn-sm">Logout</button>
+    </header>
+
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-brand" id="sidebar-logo">
+        <div class="psu-badge">PSU</div>
+        <div><strong>AetherGrade</strong><small>Class Performance Analyzer</small></div>
+      </div>
+      <nav class="sidebar-nav">
+        <button class="nav-item active" data-view="dashboard"><span class="nav-icon">📊</span> Dashboard</button>
+        <button class="nav-item" data-view="entry"><span class="nav-icon">✏️</span> Score Entry</button>
+        <button class="nav-item" data-view="students"><span class="nav-icon">👥</span> Students</button>
+        <button class="nav-item" data-view="rankings"><span class="nav-icon">🏆</span> Rankings</button>
+        <button class="nav-item" data-view="compare"><span class="nav-icon">📈</span> Term Compare</button>
+        <button class="nav-item" data-view="reports"><span class="nav-icon">📄</span> Class Report</button>
+        <button class="nav-item" data-view="individual"><span class="nav-icon">👤</span> Individual Report</button>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="user-info" id="current-user">—</div>
+        <button id="logout-btn" class="btn-logout">Logout</button>
+      </div>
+    </aside>
+    <div id="sidebar-overlay" class="sidebar-overlay"></div>
+
+    <main class="main-content">
+      <!-- DASHBOARD -->
+      <section id="view-dashboard" class="view active">
+        <div class="psu-header">
+          <div class="psu-logo-main">
+            <div class="lion">🦁</div>
+            <div><h1>Pangasinan State University</h1><p>Class Performance Analyzer</p></div>
+          </div>
+        </div>
+        <div class="filter-bar">
+          <select id="dash-term"><option value="">All Terms</option><option value="Term 1">Term 1</option><option value="Term 2">Term 2</option><option value="Final">Final</option></select>
+          <select id="dash-section"><option value="">All Sections</option></select>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-card"><span class="stat-label">Students</span><span class="stat-value" id="stat-students">0</span></div>
+          <div class="stat-card"><span class="stat-label">Class Average</span><span class="stat-value" id="stat-avg">—</span></div>
+          <div class="stat-card"><span class="stat-label">Highest</span><span class="stat-value accent" id="stat-high">—</span></div>
+          <div class="stat-card"><span class="stat-label">Lowest</span><span class="stat-value warn" id="stat-low">—</span></div>
+        </div>
+        <div class="dashboard-grid">
+          <div class="panel"><h2>Grade Distribution</h2><div class="chart-container"><canvas id="gradeChart"></canvas></div></div>
+          <div class="panel"><h2>Subject Averages</h2><div class="chart-container"><canvas id="subjectChart"></canvas></div></div>
+        </div>
+      </section>
+
+      <!-- SCORE ENTRY -->
+      <section id="view-entry" class="view">
+        <div class="panel entry-panel">
+          <h2>Enter Student Scores</h2>
+          <p class="subtitle">Fill Section + Term first so data stays organized.</p>
+          <form id="score-form" class="entry-form">
+            <div class="form-row">
+              <div class="field"><label>Section / Block</label><input type="text" id="input-section" list="section-list" placeholder="e.g. BSIT-A" required><datalist id="section-list"></datalist></div>
+              <div class="field"><label>Term</label>
+                <select id="input-term">
+                  <option value="Term 1">Term 1</option>
+                  <option value="Term 2">Term 2</option>
+                  <option value="Final">Final</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="field"><label>Student Name</label><input type="text" id="input-name" placeholder="Full Name" required></div>
+              <div class="field"><label>Subject</label><input type="text" id="input-subject" list="subject-list" placeholder="e.g. Mathematics" required><datalist id="subject-list"></datalist></div>
+            </div>
+            <div class="form-row">
+              <div class="field"><label>Score (0–100)</label><input type="number" id="input-score" min="0" max="100" step="0.1" required></div>
+              <div class="field" style="display:flex;align-items:flex-end;gap:8px;">
+                <button type="submit" class="btn-primary" style="flex:1">Add Score</button>
+                <button type="button" class="btn-ghost" id="btn-clear-form">Clear</button>
+              </div>
+            </div>
+            <p class="form-msg" id="form-msg"></p>
+          </form>
+        </div>
+      </section>
+
+      <!-- STUDENTS -->
+      <section id="view-students" class="view">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Student Records</h2>
+            <div class="controls">
+              <select id="filter-term"><option value="">All Terms</option><option value="Term 1">Term 1</option><option value="Term 2">Term 2</option><option value="Final">Final</option></select>
+              <select id="filter-section"><option value="">All Sections</option></select>
+              <input type="text" id="student-search" class="search-input" placeholder="Search name...">
+              <button class="btn-primary" id="btn-export-csv">Export CSV</button>
+            </div>
+          </div>
+          <div id="students-container"></div>
+        </div>
+      </section>
+
+      <!-- RANKINGS -->
+      <section id="view-rankings" class="view">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Student Rankings</h2>
+            <div class="controls">
+              <select id="rank-term"><option value="">All Terms</option><option value="Term 1">Term 1</option><option value="Term 2">Term 2</option><option value="Final">Final</option></select>
+              <select id="rank-section"><option value="">All Sections</option></select>
+            </div>
+          </div>
+          <div id="rankings-container"></div>
+        </div>
+      </section>
+
+      <!-- TERM COMPARE -->
+      <section id="view-compare" class="view">
+        <div class="panel">
+          <h2>Compare Term Performance</h2>
+          <div class="compare-controls">
+            <select id="compare-student"><option value="">Choose student...</option></select>
+          </div>
+          <div class="compare-grid">
+            <div class="chart-container"><canvas id="compareChart"></canvas></div>
+            <div id="compare-summary" class="compare-summary"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CLASS REPORT -->
+      <section id="view-reports" class="view">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Class Report</h2>
+            <div class="controls">
+              <select id="report-term"><option value="">All Terms</option><option value="Term 1">Term 1</option><option value="Term 2">Term 2</option><option value="Final">Final</option></select>
+              <select id="report-section"><option value="">All Sections</option></select>
+              <button class="btn-primary" id="btn-print">Print Report</button>
+            </div>
+          </div>
+          <div id="report-content" class="report">
+            <div class="report-header"><h1>Class Report</h1><p id="report-date"></p></div>
+            <div class="report-stats" id="report-stats"></div>
+            <div class="grade-scale">
+              <h3>Grading Scale</h3>
+              <div class="scale-grid">
+                <div><strong>1.00–1.24</strong> ~96–100% (Excellent)</div>
+                <div><strong>1.25–1.49</strong> ~94–95% (Superior)</div>
+                <div><strong>1.50–1.74</strong> ~91–93% (Very Good)</div>
+                <div><strong>1.75–1.99</strong> ~89–90% (Good)</div>
+                <div><strong>2.00–2.24</strong> ~86–88% (Very Satisfactory)</div>
+                <div><strong>2.25–2.49</strong> ~83–85% (High Average)</div>
+                <div><strong>2.50–2.74</strong> ~80–82% (Average)</div>
+                <div><strong>2.75–2.99</strong> ~77–79% (Fair)</div>
+                <div><strong>3.00</strong> ~75–76% (Passed)</div>
+                <div><strong>4.00</strong> ~70–74% (Conditional)</div>
+                <div><strong>5.00</strong> Below 70% (Failed)</div>
+              </div>
+            </div>
+            <div id="report-table-container"></div>
+            <div class="report-footer"><p>Pangasinan State University • Class Performance Analyzer</p></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- INDIVIDUAL -->
+      <section id="view-individual" class="view">
+        <div class="panel">
+          <h2>Individual Student Report</h2>
+          <div class="compare-controls">
+            <select id="individual-student"><option value="">Choose student...</option></select>
+            <button class="btn-primary" id="btn-print-individual">Print</button>
+          </div>
+          <div id="individual-report" class="report"><p class="placeholder-text">Select a student</p></div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <div id="toast" class="toast"></div>
+  <script src="script.js"></script>
+</body>
+</html>
